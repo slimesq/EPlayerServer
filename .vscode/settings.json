@@ -2,7 +2,9 @@
   "cmake.sourceDirectory": "${workspaceFolder}",
   "cmake.buildDirectory": "${workspaceFolder}/build",
   "cmake.generator": "Unix Makefiles",
-  "clangd.path": "/home/bit/.local/opt/clangd_21.1.8/bin/clangd",
+  "cmake.configureOnOpen": false,
+  "cmake.configureOnEdit": false,
+  "clangd.path": "clangd",
   "clangd.arguments": ["--background-index"],
   "C_Cpp.intelliSenseEngine": "disabled",
   "[c]": {
