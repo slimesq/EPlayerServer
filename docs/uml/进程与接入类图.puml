@@ -1,0 +1,96 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 14
+skinparam defaultFontColor #1C3547
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #F8FAFC
+skinparam classHeaderBackgroundColor #E6EFFB
+skinparam classBorderColor #617E98
+skinparam classFontStyle bold
+skinparam classFontSize 15
+skinparam classAttributeFontSize 13
+skinparam arrowColor #506981
+skinparam arrowFontColor #274C63
+skinparam arrowFontSize 13
+skinparam titleFontSize 20
+skinparam titleFontColor #143D5E
+skinparam legendBackgroundColor #F6F9FC
+skinparam legendBorderColor #C2D1DE
+skinparam legendFontSize 14
+skinparam nodesep 36
+skinparam ranksep 42
+hide empty members
+hide circle
+title 进程与接入　·　从 main() 到两次 fork()
+
+class "main()\n<size:11>src/main.cpp</size>" as Main <<函数>> #EBF3FF {
+    logProcess : CProcess
+    business : CEdoyunPlayerServer
+    server : CServer
+}
+class "CServer\n<size:11>inc/CServer.h · src/CServer.cpp</size>" as Server #E5F0FF {
+    - m_stop : volatile sig_atomic_t
+    + Init(business, ip, port) : int
+    + Run() : int
+    + RequestStop() : void
+    + Close() : int
+    - ThreadFunc() : int
+}
+class "CProcess\n<size:11>inc/Process.h</size>" as Process #E5F0FF {
+    - m_pid : pid_t
+    - m_socketFds : int[2]
+    - m_notified : bool
+    + SetEntryFunction(function, args...) : int
+    + CreateSubProcess() : int
+    + NotifyReady(status) : int
+    + WaitReady(timeout) : int
+    + SendSocket(descriptor, address) : int
+    + RecvSocket(descriptor, address) : int
+    + Wait(timeout) : int
+}
+abstract class "CBusiness\n<size:11>inc/CServer.h</size>" as Business #E5F6F0 {
+    {abstract} + BusinessProcess(process) : int
+    + setConnectedCallback(func, args...) : int
+    + setRecvCallback(func, args...) : int
+}
+class "CEdoyunPlayerServer\n<size:11>inc/EdoyunPlayerServer.h</size>" as Player #E5F6F0 {
+    + BusinessProcess(process) : int
+    - Connected(client) : int
+    - Received(client, data) : int
+}
+class "LogProcess()\n<size:11>src/main.cpp</size>" as Log <<函数>> #FFF1D8 {
+    logger : CLoggerServer
+}
+abstract class "CSocketBase\n<size:11>inc/Socket.h</size>" as Socket {
+    {abstract} + Link(pClient) : int
+    + Close() : int
+}
+class "CEpoll" as EP {
+    + Add(fd, data, events) : int
+    + WaitEvents(events, timeout) : ssize_t
+}
+class "CThreadPool" as Pool {
+    + Start(count) : int
+    + AddTask(function, args...) : int
+}
+
+Main ..> Server : 局部对象 server
+Main ..> Process : 局部对象 logProcess
+Main ..> Player : 局部对象 business
+Server *-- Process : m_process
+Server -right-> Business : 借用 m_business
+Player -up-|> Business
+Process ..> Log : 日志子进程入口
+Process ..> Business : 业务子进程入口
+Server *-- Socket : m_server\nTCP 监听
+Server *-- EP : m_epoll
+Server *-- Pool : m_pool
+
+legend bottom left
+  **两个 CProcess**　main() 中的 logProcess 管理日志子进程，CServer 内的 m_process 管理业务子进程。
+  **进程边界**　fork() 时，子进程取得入口所需的对象副本。此后接入的客户端 FD 通过 SendSocket() 单独交接。
+  **读图**　实心菱形在拥有者一侧，空心三角指向基类。虚线表示创建或调用，实线箭头表示借用。
+endlegend
+@enduml

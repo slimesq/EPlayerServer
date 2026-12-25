@@ -1,0 +1,99 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 14
+skinparam defaultFontColor #1C3547
+skinparam shadowing false
+skinparam classAttribuignoranceteIconSize 0
+skinparam classBackgroundColor #F8FAFC
+skinparam classHeaderBackgroundColor #E6EFFB
+skinparam classBorderColor #617E98
+skinparam classFontStyle bold
+skinparam classFontSize 15
+skinparam classAttributeFontSize 13
+skinparam arrowColor #506981
+skinparam arrowFontColor #274C63
+skinparam arrowFontSize 13
+skinparam titleFontSize 20
+skinparam titleFontColor #143D5E
+skinparam legendBackgroundColor #F6F9FC
+skinparam legendBorderColor #C2D1DE
+skinparam legendFontSize 14
+skinparam nodesep 36
+skinparam ranksep 42
+hide empty members
+hide circle
+title 登录与数据库　·　从完整请求到用户记录
+
+class "CEdoyunPlayerServer\n<size:11>src/EdoyunPlayerServer.cpp</size>" as Player #E5F6F0 {
+    - m_db : unique_ptr<CMysqlClient>
+    - m_databaseMutex : mutex
+    - Received(client, data) : int
+    - HttpParser(data) : int
+    - MakeResponse(result) : Buffer
+}
+class "CHttpParser" as Http #E5F0FF {
+    + Parser(data) : size_t
+    + Method() const : unsigned
+    + Url() const : const Buffer&
+    + Complete() const : bool
+}
+class "UrlParser" as URL #E5F0FF {
+    + Parser() : int
+    + Uri() const : const Buffer
+    + operator[](name) const : Buffer
+}
+class "Crypto" as Hash {
+    {static} + MD5(text) : Buffer
+}
+abstract class "CDatabaseClient" as DB {
+    {abstract} + Connect(args) : int
+    {abstract} + Exec(sql) : int
+    {abstract} + Exec(sql, result, table) : int
+    {abstract} + Close() : int
+}
+class "CMysqlClient\n<size:11>inc/MysqlClient.h · src/MysqlClient.cpp</size>" as Mysql #FFF1D8 {
+    - m_db : MYSQL
+    + Escape(value) : Buffer
+    + Exec(sql, result, table) : int
+}
+abstract class "_Table_" as Table {
+    + FieldDefine : FieldArray
+    + Fields : FieldMap
+    {abstract} + Query(condition) : Buffer
+    {abstract} + Copy() const : PTable
+}
+class "_mysql_table_" as MTable #FFF1D8 {
+    + Create() : Buffer
+    + Query(condition) : Buffer
+    + Copy() const : PTable
+}
+class "edoyunLogin_user_mysql" as User #FFF1D8 {
+    + Copy() const : PTable
+}
+abstract class "_Field_" as Field {
+    + Name : Buffer
+    + nType : int
+    {abstract} + LoadFromStr(str) : void
+}
+class "_mysql_field_" as MField #FFF1D8 {
+    + LoadFromStr(str) : void
+}
+Player ..> Http : 重读完整请求
+Player ..> URL : 拆分路径与参数
+Player ..> Hash : 计算期望签名
+Player *-- Mysql : m_db
+Player ..> User : 创建表对象
+Mysql -down-|> DB
+Mysql ..> Table : 按行调用 Copy()
+User -down-|> MTable
+MTable -down-|> Table
+Table o-right- "0..*" Field : 同一列的两种索引
+MField -down-|> Field
+
+legend bottom left
+  **一次查询**　业务对象持有 CMysqlClient。表对象生成 SQL，客户端执行并将每行结果复制到独立的表对象。
+  **一次取值**　Result 是 list<PTable>。仅当恰好查到一行，登录逻辑才读取该行 Fields 中的 user_password。
+  **读图**　空心三角指向基类。FieldDefine 和 Fields 用 shared_ptr 指向同一批字段，分别按顺序和按名称访问。
+endlegend
+@enduml

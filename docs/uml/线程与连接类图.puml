@@ -1,0 +1,96 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 14
+skinparam defaultFontColor #1C3547
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #F8FAFC
+skinparam classHeaderBackgroundColor #E6EFFB
+skinparam classBorderColor #617E98
+skinparam classFontStyle bold
+skinparam classFontSize 15
+skinparam classAttributeFontSize 13
+skinparam arrowColor #506981
+skinparam arrowFontColor #274C63
+skinparam arrowFontSize 13
+skinparam titleFontSize 20
+skinparam titleFontColor #143D5E
+skinparam legendBackgroundColor #F6F9FC
+skinparam legendBorderColor #C2D1DE
+skinparam legendFontSize 14
+skinparam nodesep 36
+skinparam ranksep 42
+hide empty members
+hide circle
+title 线程与连接　·　工作线程如何接手一条请求
+
+class "CEdoyunPlayerServer\n<size:11>inc/EdoyunPlayerServer.h · src/EdoyunPlayerServer.cpp</size>" as Player #E5F6F0 {
+    - m_count : unsigned
+    - m_stopping : atomic<bool>
+    - m_clientsMutex : mutex
+    - m_mapClients : map<int, shared_ptr<ClientState>>
+    + BusinessProcess(process) : int
+    - ThreadFunc() : int
+    - RemoveClient(descriptor) : void
+}
+class "CThreadPool\n<size:11>inc/ThreadPool.h</size>" as Pool #E5F0FF {
+    - m_tasks : deque<unique_ptr<CFunctionBase>>
+    - m_threads : vector<unique_ptr<CThread>>
+    + Start(count) : int
+    + AddTask(function, args...) : int
+    - TaskDispatch() : int
+    + Close() : void
+}
+class "CThread\n<size:11>inc/Thread.h</size>" as Thread #E5F0FF {
+    - m_thread : pthread_t
+    - m_function : CFunctionBase*
+    + Start() : int
+    {static} - ThreadEntry(argument) : void*
+    + Stop() : int
+}
+class "CEpoll\n<size:11>inc/Epoll.h</size>" as Poll {
+    - m_epoll : int
+    + Add(fd, data, events) : int
+    + WaitEvents(events, timeout) : ssize_t
+    + Modify(fd, events, data) : int
+    + Del(fd) : int
+}
+class "CEdoyunPlayerServer::ClientState" as State <<struct>> #E5F6F0 {
+    + socket : shared_ptr<CSocketBase>
+    + parser : CHttpParser
+    + request : Buffer
+}
+abstract class "CSocketBase\n<size:11>inc/Socket.h</size>" as Sock {
+    # m_socket : int
+    {abstract} + Recv(data) : int
+    {abstract} + Send(data) : int
+    + Close() : int
+}
+class "CHttpParser\n<size:11>inc/HttpParser.h</size>" as Parser {
+    + Parser(data) : size_t
+    + Complete() const : bool
+    + Errno() const : unsigned
+}
+class "CSocket" as Concrete {
+    + Init(param) : int
+    + Recv(data) : int
+    + Send(data) : int
+}
+
+Player *-- Pool : m_pool
+Player *-- Poll : m_epoll
+Player o-- "0..*" State : m_mapClients 按 FD 索引
+Pool *-- "0..*" Thread : m_threads
+State *-- Parser : parser
+State o-- Sock : socket
+Concrete -up-|> Sock
+
+legend bottom left
+  **线程**　ThreadEntry() 调用绑定的 TaskDispatch()，它从队列取出 ThreadFunc()，后者循环等待业务 epoll。
+  **交接**　入口线程先将状态写入连接表，调用 Connected()，再注册已连接 FD。工作线程按 data.fd 查表。
+  **移除**　RemoveClient() 先调用 Del() 尝试移除注册，再加锁删除表项。局部变量 state 仍持有 ClientState。
+  **引用**　Add() 失败时，state 在入口线程中。处理连接事件时，state 在工作线程中。最后一份引用释放后才销毁状态。
+  **读图**　实心菱形表示成员或独占持有，空心菱形表示共享持有，空心三角指向基类。
+endlegend
+@enduml

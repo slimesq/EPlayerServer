@@ -4,7 +4,7 @@ EPlayerServer 是一个 Linux C++17 HTTP 登录服务。主进程接收 TCP 连�
 
 - `inc/` 和 `src/` 保存服务实现，`third_party/` 包含 http-parser、JsonCpp 和 SQLite。
 - `tests/` 包含组件测试和 MySQL 集成测试，`examples/fd_demo.cpp` 是文件描述符传递示例。
-- 学习项目架构和源码时，从 [学习总计划](docs/学习总计划.md) 进入 `docs/`。
+- 阅读[项目架构与设计](docs/项目架构与设计.md)，了解一次登录经过哪些进程和线程。按阶段学习源码可参考[学习总计划](docs/学习总计划.md)。
 
 ## 构建
 

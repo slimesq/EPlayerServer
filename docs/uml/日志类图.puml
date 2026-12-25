@@ -1,0 +1,99 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 14
+skinparam defaultFontColor #1C3547
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #F8FAFC
+skinparam classHeaderBackgroundColor #E6EFFB
+skinparam classBorderColor #617E98
+skinparam classFontStyle bold
+skinparam classFontSize 15
+skinparam classAttributeFontSize 13
+skinparam arrowColor #506981
+skinparam arrowFontColor #274C63
+skinparam arrowFontSize 13
+skinparam titleFontSize 20
+skinparam titleFontColor #143D5E
+skinparam legendBackgroundColor #F6F9FC
+skinparam legendBorderColor #C2D1DE
+skinparam legendFontSize 14
+skinparam nodesep 36
+skinparam ranksep 42
+hide empty members
+hide circle
+title 日志　·　谁发送、谁接收、谁关闭连接
+
+class "LogInfo\n<size:11>inc/Logger.h · src/Logger.cpp</size>" as Info #EBF3FF {
+    - bAuto : bool
+    - m_buf : Buffer
+    + operator Buffer() const
+    + operator<<(data) : LogInfo&
+    + ~LogInfo()
+}
+class "CLoggerServer::Trace()\n<size:11>调用线程中的静态方法</size>" as Trace <<发送端>> #EBF3FF {
+    thread_local client : unique_ptr<CSocket>
+    thread_local owner : pid_t
+}
+class "LogProcess()\n<size:11>src/main.cpp · 日志子进程入口线程</size>" as Entry <<函数>> #FFF1D8 {
+    logger : CLoggerServer
+}
+class "CLoggerServer\n<size:11>inc/Logger.h</size>" as Server #FFF1D8 {
+    - m_file : FILE*
+    - m_server : CSocketBase*
+    - m_running : atomic<bool>
+    + Start() : int
+    + Close() : int
+    {static} + Trace(info) : void
+    - ThreadFunc() : int
+    - WriteLog(data) : void
+}
+class "CProcess" as Control {
+    + NotifyReady(status) : int
+    + RecvFD(descriptor) : int
+}
+class "CThread" as Worker {
+    + Start() : int
+    + Stop() : int
+}
+class "CEpoll" as Poll {
+    + Add(fd, data, events) : int
+    + WaitEvents(events, timeout) : ssize_t
+    + Del(fd) : int
+}
+abstract class "CSocketBase\n<size:11>inc/Socket.h</size>" as Base {
+    {abstract} + Init(param) : int
+    {abstract} + Link(pClient) : int
+    {abstract} + Send(data) : int
+    {abstract} + Recv(buffer) : int
+    + Close() : int
+}
+class "ThreadFunc() 的局部变量" as Clients <<日志线程>> #E5F6F0 {
+    clients : map<int, unique_ptr<CSocketBase>>
+}
+class "CSocket\n<size:11>inc/Socket.h</size>" as Socket #E5F6F0 {
+    + Init(param) : int
+    + Link(pClient) : int
+    + Send(data) : int
+    + Recv(data) : int
+    + Close() : int
+}
+
+Trace ..> Info : 取出格式化内容
+Entry ..> Control : 上报启动结果，等待停止
+Entry ..> Server : 创建和关闭 logger
+Server *-- Worker : m_thread
+Server *-- Poll : m_epoll
+Server *-- "0..1" Socket : m_server\n监听 socket
+Server ..> Clients : ThreadFunc() 创建
+Clients *-- "0..*" Socket : 按 FD 持有\n已连接 socket
+Trace ..> Socket : 发送端按线程复用连接\n./log/server.sock
+Socket -down-|> Base
+
+legend bottom left
+  **类型**　空心三角指向抽象基类 CSocketBase。监听对象、已接受的连接对象和发送端的客户端是不同的 CSocket 实例。
+  **归属**　CLoggerServer 持有监听对象。日志线程用 clients 持有已注册的连接对象。data.ptr 只提供对象地址。
+  **正常停机**　日志线程返回时销毁 clients。入口线程等它结束后关闭 epoll，关闭监听 socket 并删除路径，最后关闭日志文件。
+endlegend
+@enduml
